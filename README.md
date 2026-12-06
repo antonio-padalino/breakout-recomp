@@ -1,15 +1,69 @@
-# breakout-recomp
+<p align="center"><img src="docs/banner.svg" alt="a 3D corridor seen from behind a red bat, with bricks at the far end and the ball in flight"></p>
 
-Static recompilation of *Breakout* (PC, 2000, Hasbro Interactive / Atari) to a modern native
-executable, followed by a "refresh": high resolution with anti-aliasing, HD textures, a redrawn
-font, an F9 effects menu (CRT scanlines, curvature, bloom...), borderless fullscreen and CD music
-streamed from the disc image. Windows, 64-bit.
+<h1 align="center">Breakout — Native PC Recompilation</h1>
 
-**Bring your own disc.** This repository contains **code only**: no code, data or art from the
-game. Your own disc image goes under `game/` (ignored by git), as does everything extracted or
-derived from it; the steps below build the game from it.
+<p align="center"><b>Atari's 2000 3D <i>Breakout</i> for Windows, statically recompiled from x86 to C and rebuilt as a modern 64-bit program</b><br>
+high resolution · 4x anti-aliasing · HD textures · CRT effects · borderless fullscreen · CD music · built from your own disc</p>
 
-## Target
+<p align="center">
+<a href="https://github.com/antonio-padalino/breakout-recomp/releases/latest"><img src="https://img.shields.io/github/v/release/antonio-padalino/breakout-recomp?color=7b5cff" alt="latest release"></a>
+<img src="https://img.shields.io/badge/platform-Windows%20x64-38b6ff" alt="Windows x64">
+<img src="https://img.shields.io/badge/license-MIT-3ddc97" alt="MIT license">
+</p>
+
+The 2000 reimagining of *Breakout* (Hasbro Interactive, under the Atari name) takes the classic
+bat-and-ball game into 3D, across themed worlds such as a castle, ancient Egypt, a factory and
+outer space. It was built for Windows 9x: a software renderer, DirectDraw 7, CD audio and a 640x480
+screen. Here it runs **without emulation**: every function of `breakout.exe` and its renderer
+`SRx.dll` is translated to C by the lifter in `tools/`, and a runtime in `runtime/` stands in for
+Windows, DirectDraw, Direct3D, DirectInput, DirectSound and the CD drive.
+
+On top of the faithful port comes a refresh that keeps the game's look and its 4:3 framing:
+
+| | Original (2000) | This recompilation |
+|---|---|---|
+| Resolution | 640x480 | your screen's: 1440x1080 on 1080p, 2880x2160 on 4K |
+| Edges | aliased | 4x MSAA, FXAA, alpha-to-coverage |
+| Textures | 256x256 pages | AI-upscaled 4x (Real-ESRGAN), made locally from your disc |
+| Text | bitmap font | redrawn with Saira, a close open-source match |
+| Display | exclusive fullscreen | borderless fullscreen or a resizable window (F11), three scaling modes (F10) |
+| Look | as is | F9 effects menu: presets Original, Clean, Modern and Retro, CRT scanlines and curvature, bloom, pixelate, grain... |
+| Letterbox | black bars | slow animated side bands (or black) |
+| Music | CD drive needed | streamed from the disc image, with smooth fades |
+| Launch | launcher dialog each time | straight into the game; an optional Steam shortcut with library art |
+
+This repository contains **code only**: no code, data or art from the game. You need your own
+copy of the original PC disc as an image; everything is built from it on your PC.
+
+## Quick start (Windows)
+
+1. Install [Python 3.10+](https://www.python.org), [MSYS2](https://www.msys2.org) (then, in an
+   MSYS2 shell, `pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
+   mingw-w64-ucrt-x86_64-ninja`), [7-Zip](https://www.7-zip.org) and
+   [unshield](https://github.com/twogood/unshield). In this folder:
+   `python -m venv .venv && .venv/Scripts/python -m pip install iced-x86 numpy pillow`.
+2. Put your disc image (data track plus the CD audio) at `game/Breakout.iso`.
+3. Extract, analyse, lift and build: steps 1-4 under [Pipeline](#pipeline) (a few minutes).
+4. Lay out the installed game and find the music tracks, once:
+   `python -I tools/make_install.py` and
+   `python -I tools/cd_tracks.py game/Breakout.iso game/cd_tracks.txt`.
+5. Play: `build/breakout.exe`, started from this folder. The first start asks for a player name.
+   Optional: HD textures with `tools/hd_textures.py update` then `tools/hd_font.py` (see
+   [HD textures](#hd-textures)), and `tools/add_to_steam.py` for a Steam shortcut.
+
+| Key | |
+|---|---|
+| F9 | effects menu (pauses the game; arrows to choose and change, F9 or Esc to close) |
+| F10 | scaling: sharp integer, sharp fit, smooth |
+| F11 or Alt+Enter | fullscreen / window |
+| Shift while starting | show the original launcher dialog |
+
+## Under the hood
+
+The rest of this page is the technical record: what the game is made of, how it is
+recompiled, and what each part of the refresh does.
+
+### Target
 
 | | |
 |---|---|
@@ -20,7 +74,7 @@ derived from it; the steps below build the game from it.
 | Data | `Graphics/` (24 MB BMP/TGA), `Sound_Effects/` (9 MB WAV), `Level_Data/` (7 worlds: `.lev/.brk/.con`, `bats.anm`), `Language_Files/` (`*pc.dat` text, 7 languages) |
 | Music | Red Book CD audio: the image is a 41 MB ISO 9660 data track followed by ~629 MB (~59.5 min) of raw audio. Keep `game/Breakout.iso`: `tools/cd_tracks.py` finds the tracks, `runtime/mci.c` streams them. |
 
-## Layout
+### Layout
 
 ```
 game/Breakout.iso        your disc image (data track + appended CD audio)
@@ -30,7 +84,7 @@ analysis/                CFG output (derived from game code)
 tools/                   pipeline (analyze/lift/recomp/ copied from ../taz-wanted-recomp)
 ```
 
-## Pipeline
+### Pipeline
 
 ```sh
 # 1. Data track -> files
@@ -63,7 +117,7 @@ repository; without it the exe simply has no icon. HD textures need Real-ESRGAN
 
 Python deps: `python -m venv .venv && .venv/Scripts/python -m pip install iced-x86`.
 
-## CFG pass results (no Ghidra seeds needed)
+### CFG pass results (no Ghidra seeds needed)
 
 | | `breakout.exe` | `SRx.dll` |
 |---|---|---|
@@ -74,7 +128,7 @@ Python deps: `python -m venv .venv && .venv/Scripts/python -m pip install iced-x
 | Unresolved jumps | 5 — CRT `memcpy`/`memset` tables and SEH glue (replace natively, as in Taz) | 2 |
 | Decode errors | 0 | 0 |
 
-## Running
+### Running
 
 ```
 tools/make_install.py                 # once: lay out game/c_drive/Breakout from game/installed
@@ -178,7 +232,7 @@ picture with bands and FXAA), `RECOMP_D3D_STATS=1` (DirectDraw/Direct3D calls pe
 "frame:KEY[*hold],..."` (scripted keyboard, works unfocused), `RECOMP_CALL_RING=1` (last guest
 functions on exit/crash), `RECOMP_TRACE_IMPORTS=1`.
 
-## Status / roadmap
+### Status / roadmap
 
 1. ~~Disc survey, extraction, identify the real executable~~ ✅
 2. ~~CFG recovery for exe + renderer DLL~~ ✅
