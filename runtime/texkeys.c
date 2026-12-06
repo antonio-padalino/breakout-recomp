@@ -30,6 +30,8 @@ void tex_note_bitmap(HANDLE h, const char *path) {
     for (; *p && n < 39; p++) key[n++] = *p == '\\' || *p == '/' ? '_' : (char)tolower((unsigned char)*p);
     key[n] = 0;
     if (n > 4 && !strcmp(key + n - 4, ".bmp")) key[n - 4] = 0;
+    for (int i = 0; i < NBMP; i++)              /* a freed bitmap's handle, reused: forget its old file */
+        if (bmps[i].h == h) bmps[i].h = NULL;
     bmps[next].h = h;
     strcpy(bmps[next].key, key);
     next = (next + 1) % NBMP;

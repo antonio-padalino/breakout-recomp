@@ -273,6 +273,34 @@ static IDirect3DVertexShader9 *vs;
 static IDirect3DPixelShader9 *ps_fxaa, *ps_bands, *ps_down, *ps_blur, *ps_final, *ps_menu;
 static int failed;
 
+#ifndef _WIN32
+/* Linux has no d3dcompiler: the shaders come precompiled (tools/gen_shaders.py, run on Windows,
+ * compiles every string shader of this file into runtime/linux/shaders.h, keyed by FNV-1a) */
+#include "linux/shaders.h"
+
+typedef struct { ID3D10BlobVtbl *lpVtbl; const void *data; SIZE_T size; } StaticBlob;
+static HRESULT STDMETHODCALLTYPE blob_qi(ID3DBlob *b, REFIID riid, void **out) { (void)riid; *out = b; return S_OK; }
+static ULONG STDMETHODCALLTYPE blob_ref(ID3DBlob *b) { (void)b; return 1; }
+static LPVOID STDMETHODCALLTYPE blob_ptr(ID3DBlob *b) { return (LPVOID)((StaticBlob *)b)->data; }
+static SIZE_T STDMETHODCALLTYPE blob_size(ID3DBlob *b) { return ((StaticBlob *)b)->size; }
+static ID3D10BlobVtbl BLOB_VTBL = {blob_qi, blob_ref, blob_ref, blob_ptr, blob_size};
+
+static ID3DBlob *compile(const char *src, const char *target) {
+    uint64_t h = 0xCBF29CE484222325ull;
+    for (const char *p = target; *p; p++) h = (h ^ (uint8_t)*p) * 0x100000001B3ull;
+    for (const char *p = src; *p; p++) h = (h ^ (uint8_t)*p) * 0x100000001B3ull;
+    for (size_t i = 0; i < sizeof PRECOMPILED / sizeof *PRECOMPILED; i++)
+        if (PRECOMPILED[i].hash == h) {
+            StaticBlob *b = malloc(sizeof *b);
+            b->lpVtbl = &BLOB_VTBL;
+            b->data = PRECOMPILED[i].code;
+            b->size = PRECOMPILED[i].size;
+            return (ID3DBlob *)b;
+        }
+    logf_("[post] no precompiled %s shader for this source (run tools/gen_shaders.py on Windows)\n", target);
+    return NULL;
+}
+#else
 static ID3DBlob *compile(const char *src, const char *target) {
     static HRESULT(WINAPI * fn)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO *, ID3DInclude *, LPCSTR, LPCSTR,
                                 UINT, UINT, ID3DBlob **, ID3DBlob **);
@@ -287,6 +315,7 @@ static ID3DBlob *compile(const char *src, const char *target) {
     if (err) err->lpVtbl->Release(err);
     return SUCCEEDED(r) ? code : NULL;
 }
+#endif
 
 static int ready(IDirect3DDevice9 *dev) {
     if (built_for == dev) return vs != NULL;

@@ -2,12 +2,13 @@
 
 <h1 align="center">Breakout — Native PC Recompilation</h1>
 
-<p align="center"><b>Atari's 2000 3D <i>Breakout</i> for Windows, statically recompiled from x86 to C and rebuilt as a modern 64-bit program</b><br>
+<p align="center"><b>Atari's 2000 3D <i>Breakout</i> for Windows, statically recompiled from x86 to C and rebuilt as a modern 64-bit program for Windows and Linux, Steam Deck included</b><br>
 high resolution · 4x anti-aliasing · HD textures · CRT effects · borderless fullscreen · CD music · built from your own disc</p>
 
 <p align="center">
 <a href="https://github.com/antonio-padalino/breakout-recomp/releases/latest"><img src="https://img.shields.io/github/v/release/antonio-padalino/breakout-recomp?color=7b5cff" alt="latest release"></a>
-<img src="https://img.shields.io/badge/platform-Windows%20x64-38b6ff" alt="Windows x64">
+<img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux-38b6ff" alt="Windows x64 and Linux">
+<img src="https://img.shields.io/badge/Steam%20Deck-60%20fps-b67cff" alt="Steam Deck: 60 fps">
 <img src="https://img.shields.io/badge/license-MIT-3ddc97" alt="MIT license">
 </p>
 
@@ -30,6 +31,8 @@ On top of the faithful port comes a refresh that keeps the game's look and its 4
 | Look | as is | F9 effects menu: presets Original, Clean, Modern and Retro, CRT scanlines and curvature, bloom, pixelate, grain... |
 | Letterbox | black bars | slow animated side bands (or black) |
 | Music | CD drive needed | streamed from the disc image, with smooth fades |
+| Platform | 32-bit Windows 9x | 64-bit Windows and Linux, Steam Deck included (60 fps at 1280x800) |
+| Controllers | keyboard, DirectInput joysticks | also any game controller on Linux, the Steam Deck's own controls included |
 | Launch | launcher dialog each time | straight into the game; an optional Steam shortcut with library art |
 
 This repository contains **code only**: no code, data or art from the game. You need your own
@@ -57,6 +60,39 @@ copy of the original PC disc as an image; everything is built from it on your PC
 | F10 | scaling: sharp integer, sharp fit, smooth |
 | F11 or Alt+Enter | fullscreen / window |
 | Shift while starting | show the original launcher dialog |
+
+## Quick start (Linux and Steam Deck)
+
+SteamOS has no compiler, so for a Steam Deck you build on any Linux PC (WSL2 Ubuntu on Windows
+works) and copy the result over.
+
+1. Do the Windows steps 1-4 first, or at least have their results: the lifted C in `gen/`, the
+   installed game in `game/`, and `runtime/linux/shaders.h` (precompiled with
+   `python -I tools/gen_shaders.py` on Windows; the repository already has it).
+2. On Linux, with GCC, CMake, Ninja, SDL2 (`libsdl2-dev`) and
+   [DXVK-native](https://github.com/doitsujin/dxvk) 3.1.1 (`dxvk-native-*-steamrt-sniper.tar.gz`
+   from its releases):
+
+   ```
+   cmake -S . -B build-linux -G Ninja -DDXVK_NATIVE_DIR=<dxvk-native>/usr && cmake --build build-linux
+   python3 tools/package_linux.py --build build-linux --dxvk <dxvk-native>/usr --out dist/Breakout --with-game
+   ```
+3. Copy `dist/Breakout` where you want it (on a Deck, e.g. `~/Games/Breakout`) and run
+   `add_to_steam.sh` there once: it adds the game to Steam with its library art (Steam closes for
+   a moment and starts again). Or just run `breakout.sh`.
+
+| Controller | Keyboard | |
+|---|---|---|
+| D-pad / left stick | arrows | move the bat, menus |
+| A | Enter | use power-up, select |
+| B | F1 | change camera, back |
+| X | P | change power-up |
+| Y | B | change bat mode |
+| View | C | change bat character |
+| LB / LT | Q / A | slight / medium angle left |
+| RB / RT | W / S | slight / medium angle right |
+| Start | Esc | menu |
+| R3 | F9 | effects menu |
 
 ## Under the hood
 
@@ -232,6 +268,35 @@ picture with bands and FXAA), `RECOMP_D3D_STATS=1` (DirectDraw/Direct3D calls pe
 "frame:KEY[*hold],..."` (scripted keyboard, works unfocused), `RECOMP_CALL_RING=1` (last guest
 functions on exit/crash), `RECOMP_TRACE_IMPORTS=1`.
 
+### Linux and Steam Deck
+
+The same lifted game code builds as a native Linux program. Only the runtime's host side
+changes: `runtime/linux` (from the [Taz: Wanted recomp](https://github.com/antonio-padalino/taz-wanted-recomp))
+implements the Win32 calls the runtime makes on POSIX and SDL2 - case-insensitive files under
+Windows paths, threads, timers, the window, keyboard and controllers, DirectSound and the CD
+music's waveOut over SDL audio, the GDI bitmaps the game loads its textures with - and Direct3D 9
+is DXVK-native, so the hardware renderer, HD textures, the font and the F9 effects match the
+Windows build. Verified on a Steam Deck (SteamOS 3.9): 60 fps at 1280x800 (a 1066x800 picture)
+with 4x MSAA and HD textures.
+
+- **Dialogs run headless** (`runtime/linux/breakout_host.c`): Linux has no dialog templates (they
+  are resources in the Windows exe), so a dialog is an invisible window that keeps its controls'
+  text, check marks and list entries. The launcher is skipped as on Windows; the NEW PLAYER dialog
+  of a first start takes its name from `game/settings.ini` (`[launcher] name`, default PLAYER).
+- **Controllers** (`runtime/linux/input_sdl.c`) play the game's default keys (table above): the
+  game's own joystick mode needs its controller dialog. On a Deck under Steam, the built-in
+  controls arrive as Steam Input's virtual pad.
+- **Shaders**: the post effects are compiled at start-up with d3dcompiler on Windows; Linux uses
+  bytecode precompiled by `tools/gen_shaders.py` into `runtime/linux/shaders.h`. Re-run it after
+  editing a shader.
+- **`dist/Breakout`** (`tools/package_linux.py`): `breakout` (finds `lib/` next to itself),
+  `lib/libdxvk_d3d9.so.0`, `breakout.sh`, `add_to_steam.sh` (+ `add_to_steam.py`, `steam_art/`
+  when you made the art) and, with `--with-game`, your `game/` (the save is
+  `game/c_drive/Breakout/savegame`). It needs no install: move it anywhere, then run
+  `add_to_steam.sh` again. The log is `last_run.log`.
+- Build on a distribution whose glibc is not newer than the target's (Ubuntu 24.04 has 2.39,
+  SteamOS 3.9 has 2.43).
+
 ### Status / roadmap
 
 1. ~~Disc survey, extraction, identify the real executable~~ ✅
@@ -275,10 +340,12 @@ functions on exit/crash), `RECOMP_TRACE_IMPORTS=1`.
    under Running (HD pages, FXAA, alpha-to-coverage, animated bands; `runtime/post9.c`), then
    the F9 effects menu with CRT scanlines and curvature, and a Steam shortcut with library art
    (same day).
-11. Refresh, still open:
-   - **Controllers**: the game reads joysticks through DirectInput 7 (bindings `joy1`-`joy4`
-     in the registry); the host DirectInput sees XInput pads, so they should work, but this
-     is untested (no pad was connected). Found controllers are logged.
+11. ~~Native Linux and Steam Deck port~~ ✅ (2026-12-06): see "Linux and Steam Deck" above;
+   controllers play the default keys there.
+12. Still open:
+   - **Controllers on Windows**: the game reads joysticks through DirectInput 7 (bindings
+     `joy1`-`joy4` in the registry); the host DirectInput sees XInput pads, so they should work,
+     but this is untested (no pad was connected). Found controllers are logged.
 
 In software mode the game draws everything through SRx.dll; D3D draws from D3DX's probing devices
 are dropped (only the HAL device on the screen's back buffer renders on the GPU).

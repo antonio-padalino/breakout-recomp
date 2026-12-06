@@ -826,6 +826,9 @@ static void present_frame(void) {
     if (use_gpu && d3dp_present(g_hwnd, RAM + s->mem, (int)s->w, (int)s->h, (int)s->pitch, (int)s->pf.bpp,
                                 s->pf.gmask, d, rc.right, rc.bottom, scaling == 2))
         goto timed;
+#ifndef _WIN32
+    goto timed;                     /* Linux: Direct3D 9 (DXVK) only, no GDI presentation */
+#else
     HDC dc = GetDC(g_hwnd);
     /* black bars around the picture */
     HBRUSH black = (HBRUSH)GetStockObject(BLACK_BRUSH);
@@ -855,6 +858,7 @@ static void present_frame(void) {
                       DIB_RGB_COLORS, SRCCOPY);
     }
     ReleaseDC(g_hwnd, dc);
+#endif
 timed:;
     /* how long presenting takes, averaged over 600 frames */
     static LONGLONG acc, freq;

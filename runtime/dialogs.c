@@ -18,6 +18,9 @@
 #define MAX_DLGS 16
 
 HMODULE game_resources(void) {
+#ifndef _WIN32
+    return (HMODULE)(uintptr_t)0x10000;    /* no PE resources on Linux: dialogs run headless */
+#endif
     static HMODULE m;
     if (!m) {
         char full[MAX_PATH];

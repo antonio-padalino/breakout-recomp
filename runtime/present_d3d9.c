@@ -35,6 +35,13 @@ static void release_surfaces(void) {
     frame_w = frame_h = mid_w = mid_h = 0;
 }
 
+/* DXVK-native's SDL2 backend wants the SDL_Window behind the runtime's window handle */
+#ifdef _WIN32
+#define HOST_HWND(h) (h)
+#else
+#define HOST_HWND(h) ((h) ? (HWND)hostwin_sdl_window(h) : NULL)
+#endif
+
 static void params(D3DPRESENT_PARAMETERS *pp, HWND hwnd, int w, int h) {
     memset(pp, 0, sizeof *pp);
     pp->Windowed = TRUE;
@@ -43,7 +50,7 @@ static void params(D3DPRESENT_PARAMETERS *pp, HWND hwnd, int w, int h) {
     pp->BackBufferWidth = (UINT)w;
     pp->BackBufferHeight = (UINT)h;
     pp->BackBufferCount = 1;
-    pp->hDeviceWindow = hwnd;
+    pp->hDeviceWindow = HOST_HWND(hwnd);
     pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
 }
 
@@ -54,7 +61,7 @@ static int ensure_device(HWND hwnd, int w, int h) {
     if (dev && (hwnd != dev_hwnd)) { release_surfaces(); IDirect3DDevice9_Release(dev); dev = NULL; }
     if (!dev) {
         params(&pp, hwnd, w, h);
-        HRESULT r = IDirect3D9_CreateDevice(d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd,
+        HRESULT r = IDirect3D9_CreateDevice(d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, HOST_HWND(hwnd),
                                             D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &pp, &dev);
         if (FAILED(r)) {
             failed = 1;
